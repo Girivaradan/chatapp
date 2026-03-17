@@ -1,0 +1,29 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Chat App{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+{% if user.is_authenticated %}
+<nav class="navbar">
+    <a class="navbar-brand" href="{% url 'user_list' %}">Chat App</a>
+    <div class="nav-right">
+        <span class="nav-text">Hi, {{ user.username }}</span>
+        <a href="{% url 'logout' %}" class="btn btn-outline-light">Logout</a>
+    </div>
+</nav>
+{% endif %}
+
+<div class="container-fluid">
+    {% block content %}{% endblock %}
+</div>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

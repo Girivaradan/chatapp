@@ -1,0 +1,68 @@
+{% extends 'chat/base.html' %}
+{% load chat_filters %}
+
+{% block title %}Users - Chat App{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-6">
+        <h4 class="mb-3">All Users</h4>
+        <div id="user-list" class="list-group">
+        {% for u in users %}
+            <a href="{% url 'chat' u.id %}" class="list-group-item">
+                <div class="user-avatar me-3">{{ u.username|first|upper }}</div>
+                <div class="flex-grow-1">
+                    <h6 class="mb-0">{{ u.username }}</h6>
+                    <small class="{% if u.is_online %}text-success{% else %}text-muted{% endif %}">
+                    {% if u.is_online %}
+                        Online
+                    {% else %}
+                        Last seen {{ u.last_seen|time_ago }}
+                    {% endif %}
+                    </small>
+                </div>
+                {% if u.is_online %}
+                <span class="online-dot"></span>
+                {% else %}
+                <span class="offline-dot"></span>
+                {% endif %}
+            </a>
+        {% empty %}
+            <div class="list-group-item text-center text-muted">No other users registered yet.</div>
+        {% endfor %}
+        </div>
+    </div>
+</div>
+
+<script>
+    // Auto-refresh user list every 5 seconds
+    function refreshUserList() {
+        fetch('/api/users/')
+            .then(response => response.json())
+            .then(data => {
+                const container = document.getElementById('user-list');
+                if (data.users.length === 0) {
+                    container.innerHTML = '<div class="list-group-item text-center text-muted">No other users registered yet.</div>';
+                    return;
+                }
+                let html = '';
+                data.users.forEach(u => {
+                    const dotClass = u.is_online ? 'online-dot' : 'offline-dot';
+                    const statusClass = u.is_online ? 'text-success' : 'text-muted';
+                    html += `
+                        <a href="/chat/${u.id}/" class="list-group-item">
+                            <div class="user-avatar me-3">${u.initial}</div>
+                            <div class="flex-grow-1">
+                                <h6 class="mb-0">${u.username}</h6>
+                                <small class="${statusClass}">${u.status}</small>
+                            </div>
+                            <span class="${dotClass}"></span>
+                        </a>`;
+                });
+                container.innerHTML = html;
+            })
+            .catch(err => console.error('Error refreshing user list:', err));
+    }
+    setInterval(refreshUserList, 5000);
+</script>
+{% endblock %}

@@ -1,0 +1,476 @@
+{% extends 'chat/base.html' %}
+
+{% block title %}Chat with {{ other_user.username }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.chat-container {
+    height: calc(100vh - 140px);
+    display: flex;
+    flex-direction: column;
+}
+.chat-header {
+    padding: 12px 20px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #dee2e6;
+    display: flex;
+    align-items: center;
+}
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    background: #e5ddd5;
+}
+.msg-wrapper {
+    display: flex;
+    position: relative;
+}
+.msg-bubble {
+    max-width: 65%;
+    padding: 8px 14px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    word-wrap: break-word;
+    position: relative;
+}
+.msg-sent {
+    background: #dcf8c6;
+    margin-left: auto;
+}
+.msg-received {
+    background: #fff;
+    margin-right: auto;
+}
+.msg-info {
+    font-size: 11px;
+    color: #999;
+    margin-top: 2px;
+    text-align: right;
+}
+.tick { margin-left: 4px; font-size: 12px; }
+.tick-sent { color: #999; }
+.tick-read { color: #4fc3f7; }
+.chat-input-area {
+    padding: 10px 15px;
+    background: #f0f0f0;
+    border-top: 1px solid #ccc;
+}
+.chat-input-area form {
+    display: flex;
+}
+.chat-input-area .form-control {
+    flex: 1;
+    margin-right: 0.5rem;
+}
+/* Delete button */
+.msg-delete-btn {
+    display: none;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: rgba(0,0,0,0.15);
+    border: none;
+    border-radius: 50%;
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    line-height: 22px;
+    text-align: center;
+    cursor: pointer;
+    color: #666;
+    padding: 0;
+}
+.msg-delete-btn:hover {
+    background: rgba(220,53,69,0.25);
+    color: #dc3545;
+}
+.msg-sent:hover .msg-delete-btn {
+    display: block;
+}
+/* Typing indicator - WhatsApp style */
+.typing-indicator {
+    padding: 4px 20px;
+    min-height: 28px;
+}
+.typing-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    padding: 10px 16px;
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    font-size: 13px;
+    color: #667781;
+}
+.typing-bubble .typing-name {
+    font-weight: 500;
+    color: #53bdeb;
+    margin-right: 2px;
+}
+.typing-dots-container {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.typing-dots-container span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #8696a0;
+    display: inline-block;
+    animation: typingBounce 1.4s infinite ease-in-out;
+}
+.typing-dots-container span:nth-child(1) { animation-delay: 0s; }
+.typing-dots-container span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots-container span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typingBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-4px); opacity: 1; }
+}
+/* Deleted message style */
+.msg-deleted {
+    font-style: italic;
+    color: #999;
+    background: #f0f0f0 !important;
+}
+/* Right-click context menu */
+.context-menu {
+    display: none;
+    position: fixed;
+    z-index: 9999;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+    min-width: 160px;
+    overflow: hidden;
+}
+.context-menu.show {
+    display: block;
+}
+.context-menu-item {
+    padding: 10px 18px;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s;
+}
+.context-menu-item:hover {
+    background: #f0f0f0;
+}
+.context-menu-item.delete-item {
+    color: #dc3545;
+}
+.context-menu-item.delete-item:hover {
+    background: #fdecea;
+}
+.context-menu-item.copy-item {
+    color: #333;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-0">
+    <div class="col-md-8 px-0">
+        <div class="chat-container">
+
+            <div class="chat-header">
+                <a href="{% url 'user_list' %}" class="btn btn-outline-secondary me-3">&larr; Back</a>
+                <div class="user-avatar me-2" style="width:36px;height:36px;font-size:16px;">
+                    {{ other_user.username|first|upper }}
+                </div>
+                <div>
+                    <strong>{{ other_user.username }}</strong><br>
+                    <small id="online-status">
+                        {% if other_user.is_online %}
+                        <span class="text-success">Online</span>
+                        {% else %}
+                        <span class="text-muted">Offline</span>
+                        {% endif %}
+                    </small>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chatBox">
+                {% for msg in chat_messages %}
+                <div class="msg-wrapper" id="msg-row-{{ msg.id }}">
+                    <div class="msg-bubble {% if msg.sender == request.user %}msg-sent{% else %}msg-received{% endif %}" data-id="{{ msg.id }}">
+                        {% if msg.sender == request.user %}
+                        <button class="msg-delete-btn" onclick="deleteMessage({{ msg.id }})" title="Delete">&times;</button>
+                        {% endif %}
+                        <span class="msg-text">{{ msg.content }}</span>
+                        <div class="msg-info">
+                            {{ msg.timestamp|date:"M d, Y h:i A" }}
+                            {% if msg.sender == request.user %}
+                                {% if msg.is_read %}
+                                <span class="tick tick-read">&#10003;&#10003;</span>
+                                {% else %}
+                                <span class="tick tick-sent">&#10003;</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="typing-indicator" id="typingIndicator"></div>
+
+            <div class="chat-input-area">
+                <form id="msgForm">
+                    <input type="text" id="msgInput" class="form-control" placeholder="Type a message..." autocomplete="off">
+                    <button type="submit" class="btn btn-primary">Send</button>
+                </form>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+<!-- Right-click context menu -->
+<div class="context-menu" id="contextMenu">
+    <div class="context-menu-item copy-item" id="ctxCopy">
+        &#128203; Copy
+    </div>
+    <div class="context-menu-item delete-item" id="ctxDelete" style="display:none;">
+        &#128465; Delete
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    var currentUserId = {{ request.user.id }};
+    var otherUserId = {{ other_user.id }};
+    var otherUsername = '{{ other_user.username }}';
+    var chatBox = document.getElementById('chatBox');
+    var msgInput = document.getElementById('msgInput');
+    var msgForm = document.getElementById('msgForm');
+    var typingIndicator = document.getElementById('typingIndicator');
+
+    // Poll other user's online status every 5 seconds
+    function refreshOtherUserStatus() {
+        fetch('/api/user-status/' + otherUserId + '/')
+            .then(r => r.json())
+            .then(data => {
+                var el = document.getElementById('online-status');
+                if (data.is_online) {
+                    el.innerHTML = '<span class="text-success">Online</span>';
+                } else {
+                    el.innerHTML = '<span class="text-muted">' + data.status + '</span>';
+                }
+            })
+            .catch(() => {});
+    }
+    refreshOtherUserStatus();
+    setInterval(refreshOtherUserStatus, 5000);
+
+    // scroll down
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    // websocket setup
+    var wsScheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    var socket = new WebSocket(wsScheme + '://' + window.location.host + '/ws/chat/' + otherUserId + '/');
+
+    socket.onopen = function(e) {
+        socket.send(JSON.stringify({'type': 'mark_read'}));
+    };
+
+    socket.onmessage = function(e) {
+        var data = JSON.parse(e.data);
+
+        if (data.type === 'chat_message') {
+            addMessage(data);
+            if (data.sender_id === otherUserId) {
+                socket.send(JSON.stringify({'type': 'mark_read'}));
+            }
+        }
+
+        if (data.type === 'read_receipt' && data.reader_id === otherUserId) {
+            updateTicks();
+        }
+
+        if (data.type === 'typing') {
+            showTypingIndicator(data.is_typing);
+        }
+
+        if (data.type === 'message_deleted') {
+            handleMessageDeleted(data.message_id, data.deleted_by);
+        }
+    };
+
+    socket.onclose = function(e) {
+        console.log('Chat socket closed');
+    };
+
+    msgForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        var msg = msgInput.value.trim();
+        if (msg === '') return;
+        socket.send(JSON.stringify({'message': msg}));
+        msgInput.value = '';
+        msgInput.focus();
+        // Stop typing indicator when message sent
+        socket.send(JSON.stringify({'type': 'typing', 'is_typing': false}));
+    });
+
+    // === TYPING INDICATOR ===
+    var typingTimeout = null;
+    var isTyping = false;
+
+    msgInput.addEventListener('input', function() {
+        if (!isTyping) {
+            isTyping = true;
+            socket.send(JSON.stringify({'type': 'typing', 'is_typing': true}));
+        }
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(function() {
+            isTyping = false;
+            socket.send(JSON.stringify({'type': 'typing', 'is_typing': false}));
+        }, 2000);
+    });
+
+    var typingHideTimeout = null;
+    function showTypingIndicator(show) {
+        clearTimeout(typingHideTimeout);
+        if (show) {
+            typingIndicator.innerHTML =
+                '<div class="typing-bubble">' +
+                    '<span class="typing-name">' + escapeHtml(otherUsername) + '</span> ' +
+                    '<div class="typing-dots-container"><span></span><span></span><span></span></div>' +
+                '</div>';
+            chatBox.scrollTop = chatBox.scrollHeight;
+            // Auto-hide after 3 seconds in case stop event is missed
+            typingHideTimeout = setTimeout(function() {
+                typingIndicator.innerHTML = '';
+            }, 3000);
+        } else {
+            typingIndicator.innerHTML = '';
+        }
+    }
+
+    // === RIGHT-CLICK CONTEXT MENU ===
+    var contextMenu = document.getElementById('contextMenu');
+    var ctxCopy = document.getElementById('ctxCopy');
+    var ctxDelete = document.getElementById('ctxDelete');
+    var contextTarget = null; // stores {messageId, isMine, text}
+
+    chatBox.addEventListener('contextmenu', function(e) {
+        var bubble = e.target.closest('.msg-bubble');
+        if (!bubble || bubble.classList.contains('msg-deleted')) return;
+
+        e.preventDefault();
+
+        var msgId = bubble.getAttribute('data-id');
+        var isMine = bubble.classList.contains('msg-sent');
+        var msgTextEl = bubble.querySelector('.msg-text');
+        var text = msgTextEl ? msgTextEl.textContent : '';
+
+        contextTarget = { messageId: parseInt(msgId), isMine: isMine, text: text };
+
+        // Show/hide delete option (only for own messages)
+        ctxDelete.style.display = isMine ? 'flex' : 'none';
+
+        // Position the menu
+        contextMenu.classList.add('show');
+        var menuW = contextMenu.offsetWidth;
+        var menuH = contextMenu.offsetHeight;
+        var x = e.clientX;
+        var y = e.clientY;
+        if (x + menuW > window.innerWidth) x = window.innerWidth - menuW - 5;
+        if (y + menuH > window.innerHeight) y = window.innerHeight - menuH - 5;
+        contextMenu.style.left = x + 'px';
+        contextMenu.style.top = y + 'px';
+    });
+
+    // Hide menu on click anywhere
+    document.addEventListener('click', function() {
+        contextMenu.classList.remove('show');
+    });
+
+    // Copy message text
+    ctxCopy.addEventListener('click', function() {
+        if (contextTarget && contextTarget.text) {
+            navigator.clipboard.writeText(contextTarget.text);
+        }
+        contextMenu.classList.remove('show');
+    });
+
+    // Delete message from context menu
+    ctxDelete.addEventListener('click', function() {
+        if (contextTarget && contextTarget.isMine && contextTarget.messageId) {
+            deleteMessage(contextTarget.messageId);
+        }
+        contextMenu.classList.remove('show');
+    });
+
+    // === DELETE MESSAGE ===
+    function deleteMessage(messageId) {
+        if (confirm('Delete this message?')) {
+            socket.send(JSON.stringify({
+                'type': 'delete_message',
+                'message_id': messageId
+            }));
+        }
+    }
+
+    function handleMessageDeleted(messageId, deletedBy) {
+        var row = document.getElementById('msg-row-' + messageId);
+        if (row) {
+            var bubble = row.querySelector('.msg-bubble');
+            if (bubble) {
+                // Remove delete button
+                var delBtn = bubble.querySelector('.msg-delete-btn');
+                if (delBtn) delBtn.remove();
+                // Replace content with deleted text
+                var msgText = bubble.querySelector('.msg-text');
+                if (msgText) {
+                    if (deletedBy === currentUserId) {
+                        msgText.innerHTML = '<em>You deleted this message</em>';
+                    } else {
+                        msgText.innerHTML = '<em>This message was deleted</em>';
+                    }
+                }
+                bubble.classList.add('msg-deleted');
+            }
+        }
+    }
+
+    // === EXISTING FUNCTIONS ===
+    function addMessage(data) {
+        var div = document.createElement('div');
+        div.className = 'msg-wrapper';
+        div.id = 'msg-row-' + data.message_id;
+        var mine = (data.sender_id === currentUserId);
+        var tickHtml = mine ? '<span class="tick tick-sent">&#10003;</span>' : '';
+        var deleteBtn = mine ? '<button class="msg-delete-btn" onclick="deleteMessage(' + data.message_id + ')" title="Delete">&times;</button>' : '';
+
+        div.innerHTML =
+            '<div class="msg-bubble ' + (mine ? 'msg-sent' : 'msg-received') + '" data-id="' + data.message_id + '">' +
+                deleteBtn +
+                '<span class="msg-text">' + escapeHtml(data.message) + '</span>' +
+                '<div class="msg-info">' + data.timestamp + ' ' + tickHtml + '</div>' +
+            '</div>';
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function updateTicks() {
+        var ticks = document.querySelectorAll('.msg-sent .tick');
+        for (var i = 0; i < ticks.length; i++) {
+            ticks[i].className = 'tick tick-read';
+            ticks[i].innerHTML = '&#10003;&#10003;';
+        }
+    }
+
+    function escapeHtml(text) {
+        var d = document.createElement('div');
+        d.textContent = text;
+        return d.innerHTML;
+    }
+</script>
+{% endblock %}
